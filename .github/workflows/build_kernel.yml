@@ -17,6 +17,7 @@ on:
           - mi17_sm8850
           - oneplus15_sm8850
           - razrfold_sm8845
+          - myron_sm8850
           - floral_sm8150
       branch:
         description: 'Git Branch/Tag'
