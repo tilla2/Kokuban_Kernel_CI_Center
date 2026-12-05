@@ -2597,16 +2597,24 @@ pub fn handle_build(options: BuildOptions) -> Result<()> {
     build_env.insert("TZ".to_string(), "Asia/Hong_Kong".to_string());
 
     let mut kcflags = "-O2 -pipe -Wno-error -D__ANDROID_COMMON_KERNEL__".to_string();
+    // Flags that must reach C preprocessor command lines but be kept out of
+    // $(KBUILD_CFLAGS). -fmacro-prefix-map is macro-only: with
+    // CONFIG_RUST_INLINE_HELPERS=y the rust/kernel.o recipe recompiles merged
+    // LLVM bitcode with $(KBUILD_CFLAGS), an IR input never claims it, and
+    // -Wunused-command-line-argument is fatal under CONFIG_WERROR. KCPPFLAGS
+    // feeds the same C compile command lines, so the mapping still applies
+    // wherever it has an effect.
+    let mut kcppflags_extra = String::new();
     if is_gki_612 {
         if let Ok(common_real_path) = fs::canonicalize(&kernel_source_path)
             && let Some(root_real_path) = common_real_path.parent()
         {
             kcflags = format!(
-                "-O2 -pipe -Wno-error -fno-stack-protector -no-canonical-prefixes -D__ANDROID_COMMON_KERNEL__ -fdebug-prefix-map={}=. -fmacro-prefix-map={}=. -ffile-prefix-map={}=.",
-                root_real_path.display(),
+                "-O2 -pipe -Wno-error -fno-stack-protector -no-canonical-prefixes -D__ANDROID_COMMON_KERNEL__ -fdebug-prefix-map={}=. -ffile-prefix-map={}=.",
                 root_real_path.display(),
                 root_real_path.display()
             );
+            kcppflags_extra = format!(" -fmacro-prefix-map={}=.", root_real_path.display());
         }
         let libclang_path = toolchain_base.join("lib");
         build_env.insert(
@@ -2624,7 +2632,7 @@ pub fn handle_build(options: BuildOptions) -> Result<()> {
     build_env.insert("BINDGEN".to_string(), "bindgen".to_string());
 
     build_env.insert("KCFLAGS".to_string(), kcflags.clone());
-    build_env.insert("KCPPFLAGS".to_string(), kcflags);
+    build_env.insert("KCPPFLAGS".to_string(), format!("{kcflags}{kcppflags_extra}"));
     build_env.insert("IN_KERNEL_MODULES".to_string(), "1".to_string());
     build_env.insert("DO_NOT_STRIP_MODULES".to_string(), "1".to_string());
     build_env.insert("PAGE_SIZE".to_string(), "4096".to_string());
